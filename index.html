@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inbound Delivery Checker - Standalone Version</title>
+  <!-- Library Support -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  
+  <style>
+    /* CSS จากเวอร์ชันแรก 100% พร้อมปรับ UI Filter ให้ตรงตามรูปภาพล่าสุด */
+    :root {
+      --bg1: #f7f7ff; --bg2: #eef8ff; --card: rgba(255,255,255,0.88);
+      --line: #dbe4ff; --text: #22304a; --muted: #6b7a99;
+      --blue: #4f7cff; --blue2: #6a5cff; --cyan: #20c4f4;
+      --pink: #ff6fae; --yellow: #ffcf5a; --green: #37c978;
+      --green-bg: #e8fff2; --green-text: #117a40;
+      --orange-bg: #fff5e5; --orange-text: #9a5a00;
+      --red-bg: #ffe8ec; --red-text: #b42342;
+      --shadow: 0 14px 40px rgba(82, 108, 185, 0.15);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, Arial, Helvetica, sans-serif; color: var(--text); background: radial-gradient(circle at top left, #ffffff 0%, rgba(255,255,255,0) 35%), linear-gradient(135deg, var(--bg1), var(--bg2)); min-height: 100vh; }
+    .wrap { max-width: 1500px; margin: 0 auto; padding: 24px 18px 36px; }
+    
+    /* Login Page CSS */
+    .login-container { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+    .login-card { background: var(--card); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.6); border-radius: 24px; padding: 40px; box-shadow: var(--shadow); width: 100%; max-width: 450px; text-align: center; }
+    .login-logo { font-size: 60px; margin-bottom: 15px; }
+    .login-title { font-size: 26px; font-weight: 800; color: var(--text); margin-bottom: 8px; }
+    .login-subtitle { font-size: 14px; color: var(--muted); margin-bottom: 30px; }
+    .login-input { width: 100%; padding: 14px 16px; border: 1px solid #cbd5e1; border-radius: 12px; outline: none; font-size: 16px; text-align: center; margin-bottom: 20px; font-weight: bold; color: var(--text); }
+    .login-input:focus { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(79, 124, 255, 0.1); }
+    .login-btn { width: 100%; padding: 14px; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; color: white; background: linear-gradient(135deg, var(--blue), var(--blue2)); border: none; box-shadow: 0 8px 20px rgba(79, 124, 255, 0.2); transition: 0.2s; }
+    .login-btn:hover { transform: translateY(-1px); }
+
+    /* App Workspace Container */
+    #appWorkspace { display: none; }
+
+    /* User Profile Bar */
+    .profile-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; padding: 10px 20px; background: white; border-radius: 16px; border: 1px solid rgba(255,255,255,0.6); box-shadow: 0 4px 15px rgba(0,0,0,0.02); }
+    .profile-info { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 800; color: var(--text); }
+    .role-badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; color: white; text-transform: uppercase; }
+    .role-admin { background: linear-gradient(135deg, #f43f5e, #e11d48); }
+    .role-user { background: linear-gradient(135deg, #10b981, #059669); }
+    .logout-link { color: #f43f5e; font-weight: 800; cursor: pointer; text-decoration: underline; font-size: 13px; }
+
+    /* UI Layout Styles */
+    .hero { background: linear-gradient(135deg, rgba(79,124,255,0.96), rgba(32,196,244,0.92)); border-radius: 28px; padding: 28px; color: white; box-shadow: var(--shadow); margin-bottom: 18px; position: relative; overflow: hidden; }
+    .hero h1 { margin: 0 0 8px; font-size: 38px; line-height: 1.1; position: relative; z-index: 1; }
+    .hero p { margin: 0; max-width: 980px; line-height: 1.6; color: rgba(255,255,255,0.94); position: relative; z-index: 1; }
+    .card { background: var(--card); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.6); border-radius: 24px; padding: 20px; box-shadow: var(--shadow); margin-bottom: 18px; }
+    .upload-layout { display: grid; grid-template-columns: 1.4fr .9fr; gap: 16px; align-items: stretch; }
+    @media (max-width: 980px) { .upload-layout { grid-template-columns: 1fr; } }
+    .dropzone { min-height: 190px; border: 2px dashed #bfd0ff; background: linear-gradient(180deg, rgba(255,255,255,0.95), rgba(241,247,255,0.9)); border-radius: 22px; display: flex; align-items: center; justify-content: center; padding: 22px; text-align: center; cursor: pointer; transition: .2s ease; }
+    .dropzone:hover { border-color: var(--blue); }
+    .side-panel { display: flex; flex-direction: column; gap: 14px; }
+    .action-box { background: linear-gradient(135deg, #ffffff, #f7fbff); border: 1px solid #dce7ff; border-radius: 20px; padding: 18px; }
+    .action-box h3 { margin: 0 0 8px; font-size: 18px; }
+    .action-box p { margin: 0 0 14px; color: var(--muted); line-height: 1.6; font-size: 14px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    button { border: 0; cursor: pointer; border-radius: 12px; padding: 10px 16px; font-weight: 800; font-size: 14px; transition: .18s ease; }
+    .primary-btn { color: white; background: linear-gradient(135deg, var(--blue), var(--blue2)); box-shadow: 0 12px 24px rgba(79,124,255,0.25); }
+    .dark-btn { color: white; background: linear-gradient(135deg, #22304a, #314665); box-shadow: 0 12px 24px rgba(34,48,74,0.18); }
+    .ghost-btn { color: var(--text); background: #eef5ff; border: 1px solid #d7e4ff; }
+    .summary-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+    .summary-card { border-radius: 20px; padding: 16px; color: white; box-shadow: 0 10px 24px rgba(0,0,0,0.08); }
+    .summary-card .label { font-size: 13px; opacity: .92; margin-bottom: 8px; }
+    .summary-card .value { font-size: 30px; font-weight: 900; line-height: 1; }
+    .summary-files { background: linear-gradient(135deg, #5b8cff, #6c5eff); }
+    .summary-rows { background: linear-gradient(135deg, #20c4f4, #3de0c1); }
+    .summary-pending { background: linear-gradient(135deg, #ffcf5a, #ffb15d); color: #6a4300; }
+    .summary-completed { background: linear-gradient(135deg, #41d985, #2ebf6c); }
+    .summary-issue { background: linear-gradient(135deg, #ff7a99, #ff5d80); }
+    .results-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+    .results-header h2 { margin: 0; font-size: 24px; }
+
+    /* --- Column Selector Dropdown --- */
+    .column-dropdown { position: relative; display: inline-block; }
+    .column-toggle-btn { display: inline-flex; align-items: center; gap: 6px; }
+    .column-panel { display: none; position: absolute; top: calc(100% + 8px); right: 0; background: white; border: 1px solid #dde6ff; border-radius: 16px; box-shadow: var(--shadow); padding: 14px; min-width: 230px; z-index: 50; }
+    .column-panel.show { display: block; }
+    .column-list { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+    .column-option { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; color: #334155; cursor: pointer; padding: 7px 8px; border-radius: 8px; transition: 0.15s; }
+    .column-option:hover { background: #f1f5f9; }
+    .column-option input { width: 16px; height: 16px; cursor: pointer; accent-color: var(--blue); }
+    
+    /* --- Filter Bar UI --- */
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 24px; align-items: flex-end; }
+    .filter-group { display: flex; flex-direction: column; gap: 8px; }
+    .filter-group label { font-size: 13px; color: #64748b; font-weight: 700; }
+    .filter-group select, .filter-group input { 
+      padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; 
+      background: white; outline: none; color: #334155; height: 42px;
+    }
+    .filter-group select { min-width: 140px; }
+    .search-input-wrap { display: flex; gap: 10px; align-items: center; }
+    .search-input-wrap input { min-width: 250px; }
+    .ocr-btn { background: #6366f1; color: white; border: none; border-radius: 8px; padding: 0 20px; font-weight: 800; cursor: pointer; height: 42px; font-size: 14px; display: inline-flex; align-items: center; transition: 0.2s; }
+    .ocr-btn:hover { background: #4f46e5; }
+    .reset-filter-btn { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0 16px; font-weight: 800; cursor: pointer; height: 42px; font-size: 14px; display: inline-flex; align-items: center; transition: 0.2s; }
+    .reset-filter-btn:hover { background: #e2e8f0; }
+
+    .table-wrap { overflow: auto; max-height: 72vh; border-radius: 20px; border: 1px solid #dde6ff; background: white; }
+    table { width: 100%; min-width: 1320px; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #edf2ff; border-right: 1px solid #edf2ff; }
+    th { position: sticky; top: 0; z-index: 2; color: #415374; background: linear-gradient(180deg, #f7faff, #f0f6ff); font-weight: 800; cursor: pointer; }
+    .status-chip { border: 0; border-radius: 999px; padding: 10px 14px; font-size: 13px; font-weight: 900; min-width: 118px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+    .status-pending { background: var(--orange-bg); color: var(--orange-text); }
+    .status-completed { background: var(--green-bg); color: var(--green-text); }
+    .file-pill { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 999px; padding: 8px 14px; font-size: 12px; font-weight: 700; color: #475569; margin-right: 5px; margin-top: 5px; display: inline-block; }
+    .empty { text-align: center; padding: 80px !important; color: #94a3b8; font-style: italic; }
+    .sort-indicator { color: #cbd5e1; font-size: 12px; }
+  </style>
+</head>
+<body>
+
+  <!-- 1. LOGIN SCREEN -->
+  <div id="loginScreen" class="login-container">
+    <div class="login-card">
+      <div class="login-logo">🏬🔑</div>
+      <div class="login-title">Inbound Delivery Checker</div>
+      <div class="login-subtitle">ระบบตรวจสอบรายการสินค้าคลังสินค้า (Team Database)</div>
+      
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <input type="text" id="empIdInput" class="login-input" placeholder="กรอกรหัสพนักงาน" required autofocus autocomplete="off" />
+        <div id="loginPreviewBox" style="min-height: 20px; margin: -10px 0 15px; font-size: 13px; font-weight: 700;"></div>
+        <button type="submit" class="login-btn">เข้าสู่ระบบ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. MAIN APP WORKSPACE -->
+  <div id="appWorkspace">
+    <div class="wrap">
+      
+      <!-- User Profile Header -->
+      <div class="profile-bar">
+        <div class="profile-info">
+          <span>🧑‍💼 พนักงาน: <span id="userNameDisplay">-</span></span>
+          <span>รหัส: <span id="userIdDisplay">-</span></span>
+          <span id="userRoleDisplay" class="role-badge">-</span>
+        </div>
+        <div>
+          <span class="logout-link" onclick="handleLogout()">ออกจากระบบ 🚪</span>
+        </div>
+      </div>
+
+      <!-- Main Header (จะถูกซ่อนถ้าเป็น User) -->
+      <section class="hero" id="heroSection">
+        <h1>Inbound Delivery Checker</h1>
+        <p>อัปโหลดไฟล์ PDF ดึงข้อมูล Qty และ Batch อัตโนมัติ (Description = บรรทัดแรก / Qty = หน้า EA เท่านั้น / Batch = หลัง EA)</p>
+      </section>
+
+      <!-- Upload Layout (จะถูกซ่อนถ้าเป็น User) -->
+      <section class="card" id="uploadSectionCard">
+        <div class="upload-layout" id="uploadLayout">
+          <label id="dropzone" class="dropzone">
+            <div>
+              <div style="font-size: 48px; margin-bottom: 12px;">📄✨</div>
+              <div style="font-size: 22px; font-weight: 900;" id="dropzoneText">ลากไฟล์ PDF มาวางที่นี่</div>
+              <div style="color: #64748b; margin-top: 8px;">หรือคลิกเพื่อเลือกหลายไฟล์พร้อมกัน ข้อมูลจะรวมในตารางเดียว</div>
+            </div>
+            <input id="fileInput" type="file" accept="application/pdf" multiple hidden />
+          </label>
+          
+          <div class="side-panel">
+            <div class="action-box">
+              <h3>จัดการข้อมูล</h3>
+              <div class="btn-row">
+                <button id="uploadBtn" class="primary-btn">Upload</button>
+                <button id="downloadBtn" class="dark-btn" disabled>Download CSV</button>
+                <button id="clearBtn" class="ghost-btn">Clear</button>
+              </div>
+            </div>
+            <div class="action-box">
+              <h3>วิธีใช้งาน</h3>
+              <p>สิทธิ์ผู้ดูแลระบบ (Admin) สามารถทำการอัปโหลด แก้ไข และลบข้อมูลได้ทั้งหมด</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="fileList" style="margin-top: 15px;"></div>
+        
+        <!-- Summary Grid จะแสดงเสมอทั้ง User และ Admin -->
+        <div class="summary-grid">
+          <div class="summary-card summary-files"><div class="label">ไฟล์ที่เลือก</div><div id="summaryFiles" class="value">0</div></div>
+          <div class="summary-card summary-rows"><div class="label">จำนวนรายการ</div><div id="summaryRows" class="value">0</div></div>
+          <div class="summary-card summary-pending"><div class="label">Pending</div><div id="summaryPending" class="value">0</div></div>
+          <div class="summary-card summary-completed"><div class="label">Completed</div><div id="summaryCompleted" class="value">0</div></div>
+          <div class="summary-card summary-issue"><div class="label">Issue</div><div id="summaryIssue" class="value">0</div></div>
+        </div>
+      </section>
+
+      <!-- Results Table Card -->
+      <section class="card">
+        <div class="results-header">
+          <div>
+            <h2>ผลลัพธ์ข้อมูล</h2>
+          </div>
+          <div class="column-dropdown">
+            <button id="columnToggleBtn" class="ghost-btn column-toggle-btn">เลือกคอลัมน์ <span>▾</span></button>
+            <div id="columnPanel" class="column-panel">
+              <div style="font-weight: 800; font-size: 14px; margin-bottom: 10px;">แสดงคอลัมน์</div>
+              <div id="columnList" class="column-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="filter-bar">
+          <div class="filter-group">
+            <label>Status</label>
+            <select id="statusFilter">
+              <option value="">ทั้งหมด</option>
+              <option value="Pending">Pending</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>Inbound Delivery</label>
+            <input type="text" id="inboundFilter" placeholder="พิมพ์ หรือสแกน..." style="width: 160px;" />
+          </div>
+          <div class="filter-group">
+            <label>Supplier</label>
+            <select id="supplierFilter"><option value="">ทั้งหมด</option></select>
+          </div>
+          <div class="filter-group">
+            <label>Delivery Date</label>
+            <select id="dateFilter"><option value="">ทั้งหมด</option></select>
+          </div>
+          <div class="filter-group" style="flex: 1;">
+            <label>ค้นหา</label>
+            <div class="search-input-wrap">
+              <input id="keywordFilter" type="text" placeholder="Article / ชื่อสินค้า / รหัส" style="flex: 1;" />
+              <button id="ocrSearchBtn" class="ocr-btn">OCR Search</button>
+              <input id="ocrInput" type="file" accept="image/*" hidden capture="environment" />
+              <button id="resetFilterBtn" class="reset-filter-btn">ล้าง filter</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Main Data Table -->
+        <div class="table-wrap">
+          <table id="resultTable">
+            <thead>
+              <tr>
+                <th data-key="Check Status">Check Status <span class="sort-indicator">↕</span></th>
+                <th data-key="Inbound Delivery">Inbound Delivery <span class="sort-indicator">↕</span></th>
+                <th data-key="Supplier">Supplier <span class="sort-indicator">↕</span></th>
+                <th data-key="Delivery Date">Delivery Date <span class="sort-indicator">↕</span></th>
+                <th data-key="Article No.">Article No. <span class="sort-indicator">↕</span></th>
+                <th data-key="Supplier Code">Supplier Code <span class="sort-indicator">↕</span></th>
+                <th data-key="Description">Description <span class="sort-indicator">↕</span></th>
+                <th data-key="Qty">Qty <span class="sort-indicator">↕</span></th>
+                <th data-key="Batch">Batch <span class="sort-indicator">↕</span></th>
+                <th data-key="Customs No.">Customs No. <span class="sort-indicator">↕</span></th>
+              </tr>
+            </thead>
+            <tbody id="tbody">
+              <tr><td colspan="10" class="empty">กำลังโหลดข้อมูลล่าสุด...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as pdfjsLib from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs';
+
+    // --- CONFIG API ---
+    const API_URL = "https://script.google.com/macros/s/AKfycbwfifiiCSqzR3fL29Zsm6aCb9vyMNwZHfNccxnd2l4dy9LtTN9AJY-uPNGHq03cSjge/exec";
+
+    let allRows = [];
+    let selectedFiles = [];
+    let currentUser = null; 
+    let currentSort = { key: '', dir: '' };
+    const ALL_COLUMNS = ['Check Status', 'Inbound Delivery', 'Supplier', 'Delivery Date', 'Article No.', 'Supplier Code', 'Description', 'Qty', 'Batch', 'Customs No.'];
+    let hiddenColumns = new Set(); 
+
+    const tbody = document.getElementById('tbody');
+
+    const showLoading = (msg) => Swal.fire({ title: msg, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const hideLoading = () => Swal.close();
+
+    const Toast = Swal.mixin({
+      toast: true,
+      position: 'top-end',
+      showConfirmButton: false,
+      timer: 2500,
+      timerProgressBar: true,
+      didOpen: (el) => {
+        el.addEventListener('mouseenter', Swal.stopTimer);
+        el.addEventListener('mouseleave', Swal.resumeTimer);
+      }
+    });
+
+    async function callApi(action, data = null, silent = false) {
+      try {
+        const response = await fetch(API_URL, { 
+          method: 'POST', 
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({ action, data }) 
+        });
+        const res = await response.json();
+        if (res.success) return res.data || res;
+        throw new Error(res.message);
+      } catch (err) {
+        if (!silent) Swal.fire('API Error', 'โปรดตรวจสอบการ Deploy หรือการเชื่อมต่อเซิร์ฟเวอร์หลังบ้าน', 'error');
+        return null;
+      }
+    }
+
+    let loginPreviewTimer = null;
+    document.getElementById('empIdInput').addEventListener('input', () => {
+      const val = document.getElementById('empIdInput').value.trim();
+      const box = document.getElementById('loginPreviewBox');
+      clearTimeout(loginPreviewTimer);
+      if (!val) { box.textContent = ''; return; }
+      box.textContent = 'กำลังตรวจสอบ...';
+      box.style.color = '#94a3b8';
+      loginPreviewTimer = setTimeout(async () => {
+        const resp = await callApi('login', { employeeId: val }, true);
+        if (document.getElementById('empIdInput').value.trim() !== val) return;
+        if (resp && resp.id) {
+          box.textContent = `✅ พบ: ${resp.name} (${resp.role})`;
+          box.style.color = '#117a40';
+        } else {
+          box.textContent = '❌ ไม่พบรหัสพนักงานนี้ในระบบ';
+          box.style.color = '#b42342';
+        }
+      }, 500);
+    });
+
+    window.handleLogin = async function(event) {
+      event.preventDefault();
+      const empId = document.getElementById('empIdInput').value.trim();
+      if (!empId) return;
+
+      showLoading('กำลังตรวจสอบรหัสพนักงาน...');
+      const response = await callApi('login', { employeeId: empId });
+      hideLoading();
+
+      if (response && response.id) {
+        currentUser = response;
+        sessionStorage.setItem('current_user', JSON.stringify(currentUser));
+        initializeWorkspace();
+        fetchData();
+      } else {
+        Swal.fire('ล้มเหลว', 'ไม่พบรหัสพนักงานในฐานข้อมูลทีมงาน หรือเกิดข้อผิดพลาด', 'error');
+      }
+    };
+
+    window.handleLogout = function() {
+      sessionStorage.removeItem('current_user');
+      currentUser = null;
+      document.getElementById('appWorkspace').style.display = 'none';
+      document.getElementById('loginScreen').style.display = 'flex';
+      document.getElementById('empIdInput').value = '';
+      document.getElementById('empIdInput').focus();
+    };
+
+    function initializeWorkspace() {
+      document.getElementById('loginScreen').style.display = 'none';
+      document.getElementById('appWorkspace').style.display = 'block';
+
+      document.getElementById('userNameDisplay').textContent = currentUser.name;
+      document.getElementById('userIdDisplay').textContent = currentUser.id;
+      
+      const badge = document.getElementById('userRoleDisplay');
+      badge.textContent = currentUser.role;
+      badge.className = 'role-badge ' + (currentUser.role === 'Admin' ? 'role-admin' : 'role-user');
+
+      const isAdmin = currentUser.role === 'Admin';
+      const heroSection = document.getElementById('heroSection');
+      const uploadCard = document.getElementById('uploadSectionCard');
+      const uploadLayout = document.getElementById('uploadLayout');
+      const fileList = document.getElementById('fileList');
+      
+      // การจัดการสิทธิ์ (Role)
+      if (!isAdmin) {
+        // User: ซ่อนการ์ด Inbound Delivery Checker และส่วน Upload ไปเลย
+        if (heroSection) heroSection.style.display = 'none';
+        if (uploadLayout) uploadLayout.style.display = 'none';
+        if (fileList) fileList.style.display = 'none';
+        
+        if (uploadCard) {
+          uploadCard.style.display = 'block';
+          uploadCard.style.padding = '10px 0px';
+          uploadCard.style.background = 'transparent';
+          uploadCard.style.border = 'none';
+          uploadCard.style.boxShadow = 'none';
+          uploadCard.style.marginBottom = '0px';
+        }
+      } else {
+        // Admin: แสดงครบทุกส่วน
+        if (heroSection) heroSection.style.display = 'block';
+        if (uploadLayout) uploadLayout.style.display = 'grid';
+        if (fileList) fileList.style.display = 'block';
+        
+        if (uploadCard) {
+          uploadCard.style.display = 'block';
+          uploadCard.style.padding = '20px';
+          uploadCard.style.background = 'var(--card)';
+          uploadCard.style.border = '1px solid rgba(255,255,255,0.6)';
+          uploadCard.style.boxShadow = 'var(--shadow)';
+          uploadCard.style.marginBottom = '18px';
+        }
+        document.getElementById('uploadBtn').disabled = false;
+        document.getElementById('clearBtn').disabled = false;
+        document.getElementById('dropzoneText').textContent = "ลากไฟล์ PDF มาวางที่นี่";
+        document.getElementById('dropzone').style.cursor = 'pointer';
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedUser = sessionStorage.getItem('current_user');
+      if (savedUser) {
+        currentUser = JSON.parse(savedUser);
+        initializeWorkspace();
+        fetchData();
+      } else {
+        document.getElementById('loginScreen').style.display = 'flex';
+        document.getElementById('appWorkspace').style.display = 'none';
+        document.getElementById('empIdInput').focus();
+      }
+    });
+
+    async function fetchData() {
+      showLoading('กำลังดึงข้อมูลฐานข้อมูลคลัง...');
+      const data = await callApi('getData');
+      if (data) {
+        allRows = data;
+        renderTable();
+        populateFilters();
+        document.getElementById('downloadBtn').disabled = !allRows.length;
+      }
+      hideLoading();
+    }
+
+    function populateFilters() {
+      const fill = (id, key) => {
+        const select = document.getElementById(id);
+        const current = select.value;
+        const values = [...new Set(allRows.map(r => String(r[key] || '')))]
+                       .filter(v => v !== '')
+                       .sort();
+                       
+        select.innerHTML = '<option value="">ทั้งหมด</option>';
+        values.forEach(v => { 
+          const option = document.createElement('option');
+          option.value = v;
+          option.textContent = v;
+          select.appendChild(option);
+        });
+        select.value = current;
+      };
+      
+      fill('supplierFilter', 'Supplier');
+      fill('dateFilter', 'Delivery Date');
+    }
+
+    function renderTable() {
+      const filters = {
+        status: document.getElementById('statusFilter').value,
+        inbound: document.getElementById('inboundFilter').value.trim().toLowerCase(),
+        supplier: document.getElementById('supplierFilter').value,
+        date: document.getElementById('dateFilter').value,
+        keyword: document.getElementById('keywordFilter').value.toLowerCase()
+      };
+
+      let displayRows = allRows.filter(r => {
+        const inboundVal = String(r['Inbound Delivery'] || '').toLowerCase();
+        const supplierVal = String(r['Supplier'] || '');
+        const dateVal = String(r['Delivery Date'] || '');
+        
+        const matchStatus = !filters.status || r['Check Status'] === filters.status;
+        const matchInbound = !filters.inbound || inboundVal.includes(filters.inbound);
+        const matchSupplier = !filters.supplier || supplierVal === filters.supplier;
+        const matchDate = !filters.date || dateVal === filters.date;
+        
+        const matchKeyword = !filters.keyword || 
+          String(r['Supplier Code'] || '').toLowerCase().includes(filters.keyword) || 
+          String(r['Description'] || '').toLowerCase().includes(filters.keyword) || 
+          String(r['Article No.'] || '').toLowerCase().includes(filters.keyword);
+
+        return matchStatus && matchInbound && matchSupplier && matchDate && matchKeyword;
+      });
+
+      if (currentSort.key && currentSort.dir) {
+        displayRows.sort((a, b) => {
+          let v1 = a[currentSort.key] || '', v2 = b[currentSort.key] || '';
+          if (currentSort.key === 'Qty') {
+            v1 = parseFloat(v1.toString().replace(/,/g,''))||0; 
+            v2 = parseFloat(v2.toString().replace(/,/g,''))||0; 
+          }
+          if (v1 < v2) return currentSort.dir === 'asc' ? -1 : 1;
+          if (v1 > v2) return currentSort.dir === 'asc' ? 1 : -1;
+          return 0;
+        });
+      }
+
+      tbody.innerHTML = '';
+      if (!displayRows.length) {
+        tbody.innerHTML = `<tr><td colspan="10" class="empty">ไม่พบข้อมูลในระบบ</td></tr>`;
+      } else {
+        displayRows.forEach(row => {
+          const tr = document.createElement('tr');
+          ALL_COLUMNS.forEach(key => {
+            const td = document.createElement('td');
+            td.dataset.key = key;
+            if (key === 'Check Status') {
+              const btn = document.createElement('button');
+              const st = row[key] || 'Pending';
+              btn.className = `status-chip status-${st.toLowerCase()}`;
+              btn.textContent = (st === 'Completed' ? '✅ ' : '🕒 ') + st;
+              
+              btn.onclick = async () => {
+                // ถ้าสถานะเป็น Completed แล้ว 
+                if (st === 'Completed') {
+                  if (currentUser.role === 'Admin') {
+                    // แอดมินสามารถเปลี่ยนกลับเป็น Pending ได้
+                    const { isConfirmed } = await Swal.fire({ 
+                      title: 'เปลี่ยนกลับเป็น Pending?', 
+                      text: 'คุณต้องการยกเลิกสถานะ Completed ใช่หรือไม่?', 
+                      icon: 'question', 
+                      showCancelButton: true 
+                    });
+                    if (!isConfirmed) return;
+                    
+                    showLoading('กำลังอัปเดต...');
+                    const payload = { rowId: row.rowId, status: 'Pending', updatedBy: currentUser.name, updatedById: currentUser.id };
+                    if(await callApi('updateStatus', payload)) {
+                       row['Check Status'] = 'Pending';
+                       row['Updated By'] = currentUser.name;
+                       row['Updated By ID'] = currentUser.id;
+                       renderTable();
+                       Toast.fire({ icon: 'success', title: 'ยกเลิกสถานะกลับเป็น Pending แล้ว' });
+                    } else {
+                       hideLoading();
+                    }
+                  } else {
+                    // User ไม่สามารถแก้กลับได้
+                    Swal.fire({ icon: 'warning', title: 'ล็อคสถานะ', text: 'ข้อมูลนี้ถูกยืนยัน (Completed) แล้ว หากต้องการแก้ไขโปรดติดต่อ Admin' });
+                  }
+                  return;
+                }
+
+                // ถ้าสถานะเป็น Pending (ทั้ง User และ Admin กดให้เป็น Completed ได้)
+                const { isConfirmed } = await Swal.fire({
+                  title: 'ยืนยันการตรวจสอบ?',
+                  text: 'ต้องการเปลี่ยนสถานะรายการนี้เป็น Completed ใช่หรือไม่?',
+                  icon: 'question',
+                  showCancelButton: true,
+                  confirmButtonColor: '#10b981',
+                  confirmButtonText: 'ยืนยัน',
+                  cancelButtonText: 'ยกเลิก'
+                });
+
+                if (isConfirmed) {
+                  btn.disabled = true;
+                  showLoading('กำลังอัปเดตสถานะ...');
+                  const payload = {
+                    rowId: row.rowId,
+                    status: 'Completed',
+                    updatedBy: currentUser.name,
+                    updatedById: currentUser.id
+                  };
+                  const result = await callApi('updateStatus', payload);
+                  if (result) {
+                    row['Check Status'] = 'Completed';
+                    row['Updated By'] = currentUser.name;
+                    row['Updated By ID'] = currentUser.id;
+                    renderTable();
+                    Toast.fire({ icon: 'success', title: `เปลี่ยนสถานะเป็น Completed แล้ว โดย ${currentUser.name}` });
+                  } else {
+                    btn.disabled = false;
+                    Toast.fire({ icon: 'error', title: 'อัปเดตสถานะไม่สำเร็จ กรุณาลองใหม่' });
+                  }
+                }
+              };
+              td.appendChild(btn);
+
+              const updatedByName = row['Updated By'] || row['updatedBy'] || row['UpdatedBy'];
+              const updatedById = row['Updated By ID'] || row['updatedById'] || row['UpdatedById'];
+              if (st === 'Completed' && (updatedByName || updatedById)) {
+                const sub = document.createElement('div');
+                sub.style.cssText = 'font-size:11px;color:#94a3b8;margin-top:4px;';
+                sub.textContent = `โดย ${updatedByName || ''}${updatedById ? ' (' + updatedById + ')' : ''}`.trim();
+                td.appendChild(sub);
+              }
+            } else {
+              td.textContent = row[key] || '-';
+            }
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+      }
+      updateSummary();
+      updateSortUI();
+      applyColumnVisibility();
+    }
+
+    function applyColumnVisibility() {
+      ALL_COLUMNS.forEach(key => {
+        const hidden = hiddenColumns.has(key);
+        document.querySelectorAll(`[data-key="${key}"]`).forEach(el => { el.style.display = hidden ? 'none' : ''; });
+      });
+    }
+
+    function updateSummary() {
+      document.getElementById('summaryRows').textContent = allRows.length;
+      document.getElementById('summaryPending').textContent = allRows.filter(r => r['Check Status'] === 'Pending').length;
+      document.getElementById('summaryCompleted').textContent = allRows.filter(r => r['Check Status'] === 'Completed').length;
+    }
+
+    function updateSortUI() {
+      document.querySelectorAll('th[data-key]').forEach(th => {
+        const ind = th.querySelector('.sort-indicator');
+        if(ind) ind.textContent = currentSort.key === th.dataset.key ? (currentSort.dir === 'asc' ? '▲' : '▼') : '↕';
+      });
+    }
+
+    // --- LINE-BY-LINE FLAWLESS PDF PARSER ---
+    async function extractTextFromPdf(file) {
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      let allLines = [];
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        const items = content.items.map(it => ({ 
+          str: it.str.replace(/["\r]/g, '').trim(), 
+          y: it.transform[5], 
+          x: it.transform[4] 
+        })).filter(it => it.str.length > 0);
+        
+        const buckets = [];
+        items.forEach(it => {
+          let line = buckets.find(b => Math.abs(b.y - it.y) < 3.0);
+          if(!line) { line = { y: it.y, items: [] }; buckets.push(line); }
+          line.items.push(it);
+        });
+        
+        buckets.sort((a,b) => b.y - a.y).forEach(b => {
+          const tokens = b.items.sort((a,b) => a.x - b.x);
+          allLines.push({ tokens, text: tokens.map(t => t.str).join(' ') });
+        });
+      }
+      return allLines;
+    }
+
+    function parseLines(lines) {
+      const results = [];
+      let curInbound = '-';
+      let curCustoms = '-';
+      let curSupplier = 'Unknown';
+      
+      // ดึง Delivery Date แบบรวมศูนย์ (Fallback กรณีอ่านจากบรรทัดไม่เจอ)
+      const textBlob = lines.map(l => l.text).join('\n');
+      const globalDateM = textBlob.match(/(?:Delivery\s*Date|Actual\s*GR|Date)[\s:]*(\d{2}\.\d{2}\.\d{4})/i);
+      let curDate = globalDateM ? globalDateM[1] : '-';
+
+      for (let i = 0; i < lines.length; i++) {
+        const text = lines[i].text.trim();
+        const tokens = lines[i].tokens;
+
+        const inboundM = text.match(/Inbound\s*Delivery\s*:\s*([A-Za-z0-9]+)/i);
+        if (inboundM) curInbound = inboundM[1];
+
+        const customsM = text.match(/Customs\s*No\.?\s*:\s*([A-Za-z0-9]*)/i);
+        if (customsM) curCustoms = (customsM[1] || '').trim() || '-';
+
+        const supplierM = text.match(/Supplier\s*:\s*(.+?)(?:\s{2,}|$)/i);
+        if (supplierM) curSupplier = supplierM[1].trim();
+
+        const curDateMatch = text.match(/(?:Delivery\s*Date|Actual\s*GR|Date)[\s:]*(\d{2}\.\d{2}\.\d{4})/i);
+        if (curDateMatch) curDate = curDateMatch[1];
+
+        // ตรวจจับแถวรายการสินค้า (Token 0 = ตัวเลข, Token 1 = Article 4 หลักขึ้นไป)
+        if (tokens.length >= 3 && /^\d+$/.test(tokens[0].str) && /^[A-Z0-9]{4,}$/i.test(tokens[1].str)) {
+          const articleNo = tokens[1].str;
+          const restText = tokens.slice(2).map(t => t.str).join(' ');
+
+          let qty = '-', batch = '-';
+          let cutIdx = -1; 
+          let supplierCode = '-';
+
+          // รวบรวมข้อความบรรทัดใกล้เคียงเพื่อสแกนหา Qty และ Batch อย่างแม่นยำ
+          let scanText = restText;
+          if (i + 1 < lines.length) {
+              const nextText = lines[i+1].text.trim();
+              const isNextNewItem = /^\d+\s+[A-Z0-9]{4,}/i.test(nextText);
+              if (!isNextNewItem && !/Inbound|Total|Page/i.test(nextText)) {
+                  scanText += " " + nextText;
+                  // Supplier Code มักจะเป็นข้อความที่ไม่มี EA, ไม่มีวันที่
+                  if (!/EA|\d{2}\.\d{2}\.\d{4}/i.test(nextText) && !/^\d+$/.test(nextText)) {
+                      supplierCode = nextText;
+                  }
+              }
+          }
+          if (i + 2 < lines.length) {
+              const nextNextText = lines[i+2].text.trim();
+              if (!/^\d+\s+[A-Z0-9]{4,}/i.test(nextNextText) && !/Inbound|Total|Page/i.test(nextNextText)) {
+                  scanText += " " + nextNextText;
+              }
+          }
+
+          // กวาดหา QTY (หน้า EA) และ BATCH (หลัง EA)
+          let cleanScan = scanText.replace(/\b\d{2}\.\d{2}\.\d{4}\b/g, ' '); // ลบวันที่ออกเพื่อไม่ให้สับสน
+          const eaFormat1 = cleanScan.match(/\bEA\s*(\d{1,5})\s+(\d{6,})\b/i);
+          const eaFormat2 = cleanScan.match(/\b(\d{1,5})\s*EA\s*(\d{6,})\b/i);
+
+          if (eaFormat1) {
+              qty = eaFormat1[1];
+              batch = eaFormat1[2];
+          } else if (eaFormat2) {
+              qty = eaFormat2[1];
+              batch = eaFormat2[2];
+          } else {
+              // กรณีอยู่คนละที่
+              const qMatch = cleanScan.match(/\b(\d{1,5})\s*EA\b/i) || cleanScan.match(/\bEA\s*(\d{1,5})\b/i);
+              if (qMatch) qty = qMatch[1];
+              
+              const bMatch = cleanScan.match(/\b(\d{6,})\b/);
+              if (bMatch) batch = bMatch[1];
+          }
+
+          // หาจุดตัด Description (ก่อน Expire Date หรือก่อน EA) เพื่อให้ชื่อสินค้าสะอาด
+          const expMatch = restText.match(/\d{2}\.\d{2}\.\d{4}/);
+          const eaMatch = restText.match(/\b(?:\d+\s*)?EA\b/i);
+          
+          if (expMatch) cutIdx = expMatch.index;
+          else if (eaMatch) cutIdx = eaMatch.index;
+
+          let desc = (cutIdx !== -1) ? restText.substring(0, cutIdx) : restText;
+          desc = desc.trim();
+
+          results.push({
+            'Check Status': 'Pending',
+            'Inbound Delivery': curInbound,
+            'Supplier': curSupplier,
+            'Delivery Date': curDate,
+            'Article No.': articleNo,
+            'Supplier Code': supplierCode,
+            'Description': desc || "-",
+            'Qty': qty,
+            'Batch': batch,
+            'Customs No.': curCustoms
+          });
+        }
+      }
+      return results;
+    }
+
+    async function runUploadProcess() {
+      if (currentUser.role !== 'Admin') {
+         Swal.fire('ไม่มีสิทธิ์', 'เฉพาะพนักงาน Admin เท่านั้นที่สามารถอัปโหลดไฟล์ได้', 'warning');
+         return;
+      }
+      if(!selectedFiles.length) return Swal.fire('คำเตือน', 'เลือกไฟล์ก่อนครับ', 'warning');
+      showLoading('วิเคราะห์ PDF...');
+      let newRows = [];
+      try {
+        for(const f of selectedFiles) {
+          const textStream = await extractTextFromPdf(f);
+          newRows.push(...parseLines(textStream));
+        }
+        if(!newRows.length) return Swal.fire('ผิดพลาด', 'ไม่พบข้อมูลที่ดึงได้ในไฟล์ PDF นี้', 'error');
+
+        const hasDup = newRows.some(nr => allRows.some(ar => ar['Inbound Delivery'] === nr['Inbound Delivery'] && ar['Article No.'] === nr['Article No.'] && ar['Batch'] === nr['Batch']));
+        const uploadAction = async () => {
+          showLoading('บันทึกลง Cloud...');
+          if(await callApi('saveData', newRows)) { fetchData(); selectedFiles = []; document.getElementById('fileList').innerHTML = ''; document.getElementById('summaryFiles').textContent = '0'; Swal.fire('สำเร็จ', 'บันทึกเรียบร้อย', 'success'); }
+          else hideLoading();
+        };
+        if(hasDup) { hideLoading(); const { isConfirmed } = await Swal.fire({ title: 'พบข้อมูลซ้ำ', text: 'ยืนยันอัปโหลดเพิ่มหรือไม่?', icon: 'warning', showCancelButton: true }); if(isConfirmed) await uploadAction(); }
+        else await uploadAction();
+      } catch (err) { Swal.fire('Error', err.message, 'error'); }
+    }
+
+    document.getElementById('uploadBtn').onclick = runUploadProcess;
+
+    document.getElementById('dropzone').onclick = () => {
+      if (currentUser.role !== 'Admin') {
+         Swal.fire('ไม่มีสิทธิ์', 'เฉพาะพนักงานระดับ Admin เท่านั้นที่สามารถอัปโหลดข้อมูลได้', 'warning');
+         return;
+      }
+      document.getElementById('fileInput').click();
+    };
+    
+    document.getElementById('fileInput').onchange = e => {
+      selectedFiles = Array.from(e.target.files);
+      document.getElementById('fileList').innerHTML = selectedFiles.map(f => `<span class="file-pill">📎 ${f.name}</span>`).join('');
+      document.getElementById('summaryFiles').textContent = selectedFiles.length;
+      if (selectedFiles.length) runUploadProcess();
+    };
+
+    document.getElementById('clearBtn').onclick = async () => {
+      if (currentUser.role !== 'Admin') {
+         Swal.fire('ไม่มีสิทธิ์', 'เฉพาะพนักงานระดับ Admin เท่านั้นที่สามารถล้างข้อมูลฐานข้อมูลได้', 'warning');
+         return;
+      }
+      const { value: pass } = await Swal.fire({ title: 'ใส่รหัส Admin', input: 'password', showCancelButton: true });
+      if (pass === 'ADMIN') { showLoading('กำลังล้างข้อมูล...'); if(await callApi('clearAll')) await fetchData(); else hideLoading(); }
+      else if (pass !== undefined) Swal.fire('ผิดพลาด', 'รหัสไม่ถูกต้อง', 'error');
+    };
+
+    document.getElementById('resetFilterBtn').onclick = () => { 
+      ['statusFilter', 'supplierFilter', 'dateFilter', 'keywordFilter', 'inboundFilter'].forEach(id => document.getElementById(id).value = ''); 
+      renderTable(); 
+    };
+    
+    ['statusFilter', 'supplierFilter', 'dateFilter'].forEach(id => {
+      document.getElementById(id).onchange = renderTable;
+    });
+    document.getElementById('keywordFilter').oninput = renderTable;
+    document.getElementById('inboundFilter').oninput = renderTable;
+
+    const colList = document.getElementById('columnList');
+    const columnToggleBtn = document.getElementById('columnToggleBtn');
+    const columnPanel = document.getElementById('columnPanel');
+    ALL_COLUMNS.forEach(col => {
+      const label = document.createElement('label');
+      label.className = 'column-option';
+      label.innerHTML = `<input type="checkbox" checked> ${col}`;
+      label.querySelector('input').onchange = (e) => {
+        if (e.target.checked) hiddenColumns.delete(col);
+        else hiddenColumns.add(col);
+        applyColumnVisibility();
+      };
+      colList.appendChild(label);
+    });
+    columnToggleBtn.onclick = (e) => { e.stopPropagation(); columnPanel.classList.toggle('show'); };
+    document.addEventListener('click', () => columnPanel.classList.remove('show'));
+    columnPanel.onclick = (e) => e.stopPropagation();
+
+    document.getElementById('ocrSearchBtn').onclick = () => document.getElementById('ocrInput').click();
+    document.getElementById('ocrInput').onchange = async e => {
+      const file = e.target.files[0];
+      if(!file) return;
+      showLoading('กำลังวิเคราะห์ OCR รหัสพนักงาน/สินค้า...');
+      try {
+        const { data: { text } } = await Tesseract.recognize(file, 'eng');
+        const match = text.match(/[A-Z0-9-]{4,}/g);
+        if(match) {
+            document.getElementById('keywordFilter').value = match[0];
+            renderTable();
+            Swal.fire('OCR สำเร็จ', `พบรหัส: ${match[0]}`, 'success');
+        } else { Swal.fire('ไม่พบรหัส', 'โปรดถ่ายภาพให้ชัดเจนขึ้น', 'warning'); }
+      } catch (err) { Swal.fire('OCR Error', err.message, 'error'); } finally { hideLoading(); }
+    };
+  </script>
+</body>
+</html>
